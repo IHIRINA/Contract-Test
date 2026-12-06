@@ -1,3 +1,4 @@
+import importlib
 import sys
 import tempfile
 import textwrap
@@ -27,6 +28,7 @@ class LoaderTest(unittest.TestCase):
 
     def write_module(self, name, source):
         (self.package / f"{name}.py").write_text(textwrap.dedent(source), encoding="utf-8")
+        importlib.invalidate_caches()
         return f"{self.package.name}.{name}"
 
     def test_discovers_local_classes_and_runs_inherited_methods_in_order(self):
@@ -87,3 +89,78 @@ class LoaderTest(unittest.TestCase):
 
         self.assertIn("No test_* methods", str(error.exception))
         self.assertIn(target, str(error.exception))
+
+    def test_class_alias_does_not_duplicate_or_reorder_tests(self):
+        target = self.write_module("aliases", """
+            import unittest
+
+            class ZCase(unittest.TestCase):
+                def test_case(self):
+                    pass
+
+            class BCase(unittest.TestCase):
+                def test_case(self):
+                    pass
+
+            AAlias = ZCase
+        """)
+
+        suite = load_module_tests(target)
+        self.assertEqual([test.id() for test in suite], [
+            f"{target}.BCase.test_case",
+            f"{target}.ZCase.test_case",
+        ])
+
+    def test_reports_missing_target_and_parent_package(self):
+        for suffix in (".absent", "_absent.target"):
+            target = self.package.name + suffix
+            with self.subTest(target=target):
+                with self.assertRaises(TestLoadError) as error:
+                    load_module_tests(target)
+                self.assertIn("test module or parent package not found", str(error.exception))
+                self.assertIn(target, str(error.exception))
+                self.assertIsInstance(error.exception.__cause__, ModuleNotFoundError)
+
+    def test_reports_missing_dependency_during_import(self):
+        target = self.write_module("missing_dependency", "from .unavailable import value\n")
+
+        with self.assertRaises(TestLoadError) as error:
+            load_module_tests(target)
+
+        self.assertIn("missing dependency during import", str(error.exception))
+        self.assertIn(f"{self.package.name}.unavailable", str(error.exception))
+        self.assertIsInstance(error.exception.__cause__, ModuleNotFoundError)
+
+    def test_reports_other_import_failures(self):
+        sources = [
+            ("def invalid syntax:\n", SyntaxError),
+            ("raise RuntimeError('import bug')\n", RuntimeError),
+            ("raise SystemExit(0)\n", SystemExit),
+        ]
+        for index, (source, cause) in enumerate(sources):
+            target = self.write_module(f"broken_{index}", source)
+            with self.subTest(cause=cause):
+                with self.assertRaises(TestLoadError) as error:
+                    load_module_tests(target)
+                self.assertIn(f"import failed ({cause.__name__}:", str(error.exception))
+                self.assertIn(target, str(error.exception))
+                self.assertIsInstance(error.exception.__cause__, cause)
+
+    def test_reports_test_constructor_failure(self):
+        target = self.write_module("broken_case", """
+            import unittest
+
+            class BrokenCase(unittest.TestCase):
+                def __init__(self, methodName):
+                    raise RuntimeError("constructor failed")
+
+                def test_case(self):
+                    pass
+        """)
+
+        with self.assertRaises(TestLoadError) as error:
+            load_module_tests(target)
+
+        self.assertIn("test collection failed", str(error.exception))
+        self.assertIn("constructor failed", str(error.exception))
+        self.assertIsInstance(error.exception.__cause__, RuntimeError)
