@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -110,6 +111,25 @@ class ReportTest(unittest.TestCase):
             code, _, stderr = run_main("quitting_module", "--no-coverage")
         self.assertEqual(code, 2)
         self.assertIn("exited during import", stderr)
+
+
+def test_module_beside_the_working_directory_is_importable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            module = Path(directory) / "beside_module.py"
+            module.write_text(
+                "import unittest\n\n"
+                "class BesideTest(unittest.TestCase):\n"
+                "    def test_ok(self):\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            previous = Path.cwd()
+            os.chdir(directory)
+            self.addCleanup(os.chdir, previous)
+            self.addCleanup(sys.modules.pop, "beside_module", None)
+            code, stdout, _ = run_main("beside_module", "--no-coverage")
+        self.assertEqual(code, 0)
+        self.assertIn("Ran 1 test", stdout)
 
 
 class EntryPointTest(unittest.TestCase):

@@ -1,0 +1,65 @@
+"""Owner D: end-to-end runs through the real entry point (subprocess).
+
+These tests exercise exactly the commands printed in README, so a broken
+documented command fails CI instead of failing the reader.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def run_main(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "main.py", *args],
+        cwd=PROJECT_ROOT, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=60,
+    )
+
+
+class DocumentedCommandTest(unittest.TestCase):
+    def test_passing_demo_reports_two_tests(self):
+        process = run_main("examples.math_ops_test", "--coverage-source", "examples")
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertIn("Ran 2 tests", process.stdout)
+        self.assertIn("math_ops.py", process.stdout)
+
+    def test_failing_demo_reports_four_events_with_exit_code_one(self):
+        process = run_main("examples.demo_failures", "--coverage-source", "examples")
+        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
+        self.assertIn("contract_violation=2", process.stdout)
+        self.assertIn("assertion_failure=1", process.stdout)
+        self.assertIn("x was -5", process.stdout)
+
+    def test_missing_module_explains_the_problem_and_exits_two(self):
+        process = run_main("examples.not_found", "--no-coverage")
+        self.assertEqual(process.returncode, 2)
+        self.assertIn("Configuration error", process.stderr)
+
+    def test_demo_run_writes_json_and_coverage_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "demo.json"
+            process = run_main("examples.demo_failures", "--coverage-source", "examples",
+                               "--output-dir", directory, "--json", str(report))
+            self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
+            data = json.loads(report.read_text(encoding="utf-8"))
+            self.assertFalse(data["successful"])
+            self.assertEqual(sorted(record["status"] for record in data["records"]),
+                             ["assertion_failure", "contract_violation", "contract_violation", "error"])
+            self.assertTrue((Path(directory) / ".coverage").exists())
+
+    def test_verbose_adds_tracebacks_without_changing_the_exit_code(self):
+        quiet = run_main("examples.demo_failures", "--no-coverage")
+        loud = run_main("examples.demo_failures", "--no-coverage", "--verbose")
+        self.assertEqual((quiet.returncode, loud.returncode), (1, 1))
+        self.assertNotIn("Traceback", quiet.stdout)
+        self.assertIn("Traceback", loud.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

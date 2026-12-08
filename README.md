@@ -2,7 +2,7 @@
 
 根据 [项目概述.md](项目概述.md) 创建的初步工程，适合四人课程项目。当前提供可运行的核心流程，后续各成员可在模块接口确定的基础上并行完善。
 
-技术栈：Python 3.10+、`unittest`、`icontract`、`coverage`。已验证组合为 Python 3.11.5 / 3.12.16 + `icontract` 2.7.3 + `coverage` 7.18.0；环境准备（含 conda 与离线安装兜底）见 [docs/环境搭建.md](docs/环境搭建.md)。
+技术栈：Python 3.10+、`unittest`、`icontract`、`coverage`。已在 Python 3.10.22 / 3.11.5 / 3.12.16 / 3.13.18 上跑通回归测试，依赖为 `icontract` 2.7.3 + `coverage` 7.16–7.18；环境准备（含 conda 与离线安装兜底）见 [docs/环境搭建.md](docs/环境搭建.md)。
 
 ## 先看这三份文档
 
@@ -40,6 +40,8 @@ python -m venv .venv
 ```
 
 也可以使用 `python -m contract_test ...`；执行 `python -m pip install -e .` 后，可以使用 `contract-test ...`。安装的包只包含框架，`examples/` 是仓库内的演示代码。
+
+不打 PyPI 也能验证发行包：`python -m pip wheel . -w dist --no-build-isolation --no-deps` 生成 wheel，装进干净环境后 `contract-test 模块名` 即可运行（会自动把当前目录加入导入路径）。详见 [环境搭建](docs/环境搭建.md) 第 8 节。
 
 命令接收**可导入的模块名**，例如 `examples.math_ops_test`，暂不接收 `.py` 文件路径或文件夹。请从仓库根目录运行示例。
 

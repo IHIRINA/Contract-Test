@@ -6,6 +6,7 @@ half-written report is a configuration problem, not a test outcome.
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -39,8 +40,21 @@ def _warn(message: str) -> None:
     print(f"Warning: {message}", file=sys.stderr)
 
 
+def _ensure_working_directory_is_importable() -> None:
+    """Make `contract-test my.module_test` work from the directory holding it.
+
+    `python main.py` gets this for free (sys.path[0] is the script directory),
+    but a console script starts in Scripts/, so a module next to the user is
+    otherwise reported as "No module named ...".
+    """
+    cwd = os.getcwd()
+    if cwd not in sys.path:
+        sys.path.insert(0, cwd)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    _ensure_working_directory_is_importable()
 
     if args.no_coverage:
         if args.coverage_source:
