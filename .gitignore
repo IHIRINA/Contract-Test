@@ -6,3 +6,4 @@ __pycache__/
 htmlcov/
 artifacts/
 .ipynb_checkpoints/
+wheels/
