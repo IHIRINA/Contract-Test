@@ -12,5 +12,5 @@ class BoundaryCases(unittest.TestCase):
         self.assertEqual(multiply_by_two(1), 2)
 
     def test_zero_is_rejected(self):
-        with self.assertRaises(ViolationError):
+        with self.assertRaisesRegex(ViolationError, "x must be positive"):
             multiply_by_two(0)
