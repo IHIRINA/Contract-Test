@@ -1,4 +1,7 @@
 import importlib
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -6,7 +9,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import coverage
+
 from contract_test.loader import TestLoadError, load_tests as load_module_tests
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class LoaderTest(unittest.TestCase):
@@ -30,6 +38,17 @@ class LoaderTest(unittest.TestCase):
         (self.package / f"{name}.py").write_text(textwrap.dedent(source), encoding="utf-8")
         importlib.invalidate_caches()
         return f"{self.package.name}.{name}"
+
+    def run_cli(self, module, *arguments):
+        return subprocess.run(
+            [sys.executable, "-X", "utf8", "-m", "contract_test", module, *arguments],
+            cwd=PROJECT_ROOT,
+            env={**os.environ, "PYTHONPATH": str(self.package.parent)},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
 
     def test_discovers_local_classes_and_runs_inherited_methods_in_order(self):
         self.write_module("shared", """
@@ -60,6 +79,8 @@ class LoaderTest(unittest.TestCase):
             class Unrelated:
                 def test_ignored(self):
                     raise AssertionError("not a TestCase")
+
+            Alias = ZCase
         """)
         expected = [
             f"{target}.ACase.test_only",
@@ -74,6 +95,12 @@ class LoaderTest(unittest.TestCase):
             result = suite.run(unittest.TestResult())
             self.assertEqual(result.testsRun, len(expected))
             self.assertTrue(result.wasSuccessful(), (result.failures, result.errors))
+
+        report_path = self.package / "discovery.json"
+        process = self.run_cli(target, "--no-coverage", "--json", str(report_path))
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual([record["test_id"] for record in report["records"]], expected)
 
     def test_rejects_module_without_test_methods(self):
         target = self.write_module("empty", """
@@ -164,3 +191,38 @@ class LoaderTest(unittest.TestCase):
         self.assertIn("test collection failed", str(error.exception))
         self.assertIn("constructor failed", str(error.exception))
         self.assertIsInstance(error.exception.__cause__, RuntimeError)
+
+    def test_cli_reports_distinct_loading_errors(self):
+        dependency = self.write_module("broken_dependency", "from .unavailable import value\n")
+        empty = self.write_module("empty", "")
+        cases = (
+            (f"{self.package.name}.absent", "test module or parent package not found"),
+            (dependency, f"missing dependency during import ({self.package.name}.unavailable)"),
+            (empty, "No test_* methods found"),
+        )
+        for target, diagnostic in cases:
+            with self.subTest(target=target):
+                process = self.run_cli(target, "--no-coverage")
+                self.assertEqual(process.returncode, 2, process.stdout + process.stderr)
+                self.assertIn(target, process.stderr)
+                self.assertIn(diagnostic, process.stderr)
+
+    def test_cli_runs_complex_sample_with_coverage(self):
+        output = self.package / "artifacts"
+        report_path = output / "complex.json"
+        process = self.run_cli(
+            "examples.complex_contracts_test",
+            "--coverage-source", "examples",
+            "--output-dir", str(output),
+            "--json", str(report_path),
+        )
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["tests_run"], 5)
+        self.assertEqual([record["status"] for record in report["records"]], ["passed"] * 5)
+
+        measurement = coverage.Coverage(data_file=str(output / ".coverage"))
+        measurement.load()
+        data = measurement.get_data()
+        for name in ("batch_ops.py", "math_ops.py"):
+            self.assertTrue(data.lines(str(PROJECT_ROOT / "examples" / name)), name)
