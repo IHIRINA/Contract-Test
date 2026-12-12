@@ -1,4 +1,6 @@
 .venv/
+dist/
+build/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -6,3 +8,4 @@ __pycache__/
 htmlcov/
 artifacts/
 .ipynb_checkpoints/
+wheels/
