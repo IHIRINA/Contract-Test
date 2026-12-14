@@ -110,7 +110,10 @@ class ReportTest(unittest.TestCase):
             self.addCleanup(sys.modules.pop, "quitting_module", None)
             code, _, stderr = run_main("quitting_module", "--no-coverage")
         self.assertEqual(code, 2)
-        self.assertIn("exited during import", stderr)
+        # Since the loader wraps SystemExit raised during import, the error text
+        # comes from loader.py; cli.py keeps its own SystemExit guard as a net.
+        self.assertIn("Cannot load quitting_module", stderr)
+        self.assertIn("SystemExit", stderr)
 
 
 def test_module_beside_the_working_directory_is_importable(self):
