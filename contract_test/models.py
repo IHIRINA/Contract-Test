@@ -10,12 +10,22 @@ Status = Literal[
 
 
 @dataclass(frozen=True)
+class ContractViolationDetail:
+    kind: Literal["require", "ensure"]
+    function: str
+    condition: str
+    location: str
+    values: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class TestRecord:
     test_id: str
     status: Status
     duration: float
     message: str = ""
     traceback: str = ""
+    contract: ContractViolationDetail | None = None
 
 
 @dataclass
@@ -26,7 +36,11 @@ class RunSummary:
     records: list[TestRecord] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        for record in data["records"]:
+            if record["contract"] is None:
+                del record["contract"]
+        return data
 
 
 @dataclass(frozen=True)

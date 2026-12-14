@@ -21,10 +21,13 @@ LABELS = {
 def print_report(summary: RunSummary, stream: TextIO, *, verbose: bool = False) -> None:
     for record in summary.records:
         print(f"[{LABELS[record.status]}] {record.test_id} ({record.duration:.3f}s)", file=stream)
-        # Keep icontract's multiline condition and argument values intact.
+        if record.contract is not None:
+            kind = "Precondition" if record.contract.kind == "require" else "Postcondition"
+            print(f"    {kind} in {record.contract.function}", file=stream)
         if record.message:
+            print("    Original message:", file=stream)
             for line in record.message.splitlines():
-                print(f"    {line}", file=stream)
+                print(f"        {line}", file=stream)
         if verbose and record.traceback:
             print(record.traceback, file=stream)
     counts = Counter(record.status for record in summary.records)
