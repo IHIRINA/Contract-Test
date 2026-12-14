@@ -5,10 +5,18 @@ import traceback
 import unittest
 
 from .engine import classify_exception
-from .models import RunSummary, TestRecord
+from .models import RunSummary, Status, TestRecord
 
 
 class ContractTestResult(unittest.TestResult):
+    """Collect result events while unittest owns execution and cleanup.
+
+    Only exceptions escaping a test reach these callbacks. In particular,
+    assertRaises(ViolationError) remains a success. Always call the base
+    callbacks so wasSuccessful(), expected failures and failfast retain their
+    standard semantics.
+    """
+
     def __init__(self):
         super().__init__()
         self.records: list[TestRecord] = []
@@ -28,17 +36,26 @@ class ContractTestResult(unittest.TestResult):
         detail = "".join(traceback.format_exception(*err)) if err else ""
         self.records.append(TestRecord(test.id(), status, duration, message, detail))
 
+    def _record_exception(self, test, err, *, status: Status | None = None, parent=None):
+        # Keep one adaptation point for future structured contract details.
+        # Preserve the original exception text and traceback without rerunning
+        # the condition or the target function to reconstruct argument values.
+        self._record(
+            test, status if status is not None else classify_exception(err[1]),
+            str(err[1]), err, parent,
+        )
+
     def addSuccess(self, test):
         super().addSuccess(test)
         self._record(test, "passed")
 
     def addFailure(self, test, err):
         super().addFailure(test, err)
-        self._record(test, classify_exception(err[1]), str(err[1]), err)
+        self._record_exception(test, err)
 
     def addError(self, test, err):
         super().addError(test, err)
-        self._record(test, classify_exception(err[1]), str(err[1]), err)
+        self._record_exception(test, err)
 
     def addSkip(self, test, reason):
         super().addSkip(test, reason)
@@ -46,7 +63,7 @@ class ContractTestResult(unittest.TestResult):
 
     def addExpectedFailure(self, test, err):
         super().addExpectedFailure(test, err)
-        self._record(test, "expected_failure", str(err[1]), err)
+        self._record_exception(test, err, status="expected_failure")
 
     def addUnexpectedSuccess(self, test):
         super().addUnexpectedSuccess(test)
@@ -55,7 +72,7 @@ class ContractTestResult(unittest.TestResult):
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
         if err is not None:
-            self._record(subtest, classify_exception(err[1]), str(err[1]), err, test)
+            self._record_exception(subtest, err, parent=test)
 
 
 def run_suite(suite: unittest.TestSuite) -> RunSummary:
