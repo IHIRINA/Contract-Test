@@ -53,6 +53,22 @@ class DocumentedCommandTest(unittest.TestCase):
                              ["assertion_failure", "contract_violation", "contract_violation", "error"])
             self.assertTrue((Path(directory) / ".coverage").exists())
 
+    def test_boundary_cases_demo_passes(self):
+        process = run_main("examples.boundary_cases_test", "--no-coverage")
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertIn("Ran 2 tests", process.stdout)
+
+    def test_nested_contract_demo_covers_the_whole_example_package(self):
+        process = run_main("examples.complex_contracts_test", "--coverage-source", "examples")
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertIn("Ran 5 tests", process.stdout)
+        self.assertIn("100%", process.stdout)
+
+    def test_module_without_tests_is_a_configuration_error(self):
+        process = run_main("examples.batch_ops", "--no-coverage")
+        self.assertEqual(process.returncode, 2)
+        self.assertIn("No test_* methods", process.stderr)
+
     def test_verbose_adds_tracebacks_without_changing_the_exit_code(self):
         quiet = run_main("examples.demo_failures", "--no-coverage")
         loud = run_main("examples.demo_failures", "--no-coverage", "--verbose")
