@@ -72,6 +72,8 @@ python -m venv .venv
 
 ## 报告与 Notebook 演示
 
+课程报告与答辩可从[项目交付汇总](docs/项目交付汇总.md)查看各分工文档、运行证据及 C 的验收记录。
+
 在仓库根目录打开 [demo.ipynb](demo.ipynb)，选用已安装项目运行依赖的 Python 内核，依次运行全部单元。演示包含正常运行、断言失败、前置和后置条件违约、普通异常、行覆盖率及 HTML 报告。故意失败的示例预期返回 `1`，生成的报告位于 `artifacts/notebook-demo/`。
 
 JSON 顶层包含 `tests_run`、`duration`、`successful` 和 `records`。一条记录对应一次结果事件，因此失败子测试可以让事件数超过测试方法数。每条记录保留 `test_id`、`status`、`duration`、`message` 和 `traceback`。识别到具体契约时可附带 `contract` 对象，其中 `kind` 为 `require` 或 `ensure`，另含 `function`、`condition`、`location` 及 `values`。`values` 中的值为异常原文中可提取的字符串表示。来源不明或条件无法可靠匹配时仅保留原始异常信息。
