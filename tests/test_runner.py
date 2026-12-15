@@ -1,6 +1,9 @@
-"""Owner B, day 1: result callbacks and per-test lifecycle compatibility."""
+"""Owner B: result callbacks and unittest lifecycle compatibility."""
 
+import sys
+import types
 import unittest
+import uuid
 
 import icontract
 
@@ -173,6 +176,130 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(summary.tests_run, 1)
         self.assertEqual(summary.records[0].status, "skipped")
         self.assertEqual(summary.records[0].message, "not applicable")
+
+    def test_nested_suites_preserve_module_and_class_fixture_order(self):
+        events = []
+        module_name = f"_contract_runner_fixture_{uuid.uuid4().hex}"
+        module = types.ModuleType(module_name)
+
+        def set_up_module():
+            events.append("module setup")
+            unittest.addModuleCleanup(events.append, "module cleanup")
+
+        module.tearDownModule = lambda: events.append("module teardown")
+        module.setUpModule = set_up_module
+        sys.modules[module_name] = module
+        self.addCleanup(sys.modules.pop, module_name, None)
+
+        class Cases(unittest.TestCase):
+            @classmethod
+            def setUpClass(cls):
+                events.append("class setup")
+                cls.addClassCleanup(events.append, "class cleanup")
+
+            @classmethod
+            def tearDownClass(cls):
+                events.append("class teardown")
+
+            def test_first(self):
+                events.append("first test")
+
+            def test_second(self):
+                events.append("second test")
+
+        Cases.__module__ = module_name
+        suite = unittest.TestSuite([
+            unittest.TestSuite([Cases("test_first")]),
+            unittest.TestSuite([Cases("test_second")]),
+        ])
+
+        summary = run_suite(suite)
+        self.assertTrue(summary.successful)
+        self.assertEqual(summary.tests_run, 2)
+        self.assertEqual([record.status for record in summary.records], ["passed", "passed"])
+        self.assertEqual(events, [
+            "module setup", "class setup", "first test", "second test",
+            "class teardown", "class cleanup", "module teardown", "module cleanup",
+        ])
+
+    def test_fixture_teardown_errors_are_recorded_and_later_teardown_runs(self):
+        events = []
+        module_name = f"_contract_runner_fixture_{uuid.uuid4().hex}"
+        module = types.ModuleType(module_name)
+
+        def tear_down_module():
+            events.append("module teardown")
+            raise ValueError("module teardown failed")
+
+        module.setUpModule = lambda: events.append("module setup")
+        module.tearDownModule = tear_down_module
+        sys.modules[module_name] = module
+        self.addCleanup(sys.modules.pop, module_name, None)
+
+        class Cases(unittest.TestCase):
+            @classmethod
+            def tearDownClass(cls):
+                events.append("class teardown")
+                raise icontract.ViolationError("class teardown contract")
+
+            def test_body_passes(self):
+                events.append("test body")
+
+        Cases.__module__ = module_name
+        summary = self.run_cases(Cases)
+        self.assertFalse(summary.successful)
+        self.assertEqual(summary.tests_run, 1)
+        self.assertEqual([record.status for record in summary.records], [
+            "passed", "contract_violation", "error",
+        ])
+        self.assertEqual([record.message for record in summary.records[1:]], [
+            "class teardown contract", "module teardown failed",
+        ])
+        self.assertEqual(events, ["module setup", "test body", "class teardown", "module teardown"])
+
+    def test_subtest_events_do_not_inflate_tests_run(self):
+        class Cases(unittest.TestCase):
+            def test_1_parameterized(self):
+                for value in (1, 0, -1):
+                    with self.subTest(value=value):
+                        if value == 0:
+                            self.assertGreater(value, 0)
+                        elif value < 0:
+                            raise icontract.ViolationError("negative value violates contract")
+
+            def test_2_following_case_still_runs(self):
+                pass
+
+        summary = self.run_cases(Cases)
+        self.assertEqual(summary.tests_run, 2)
+        self.assertFalse(summary.successful)
+        self.assertEqual([record.status for record in summary.records], [
+            "assertion_failure", "contract_violation", "passed",
+        ])
+        self.assertIn("value=0", summary.records[0].test_id)
+        self.assertIn("value=-1", summary.records[1].test_id)
+        self.assertIn("negative value violates contract", summary.records[1].message)
+
+    def test_nested_contract_failure_preserves_original_details_and_runs_once(self):
+        calls = []
+
+        @icontract.require(lambda value: value > 0, "nested value must be positive")
+        def inner(value):
+            calls.append(value)
+            return value
+
+        class Cases(unittest.TestCase):
+            def test_outer_call(self):
+                inner(-7)
+
+        summary = self.run_cases(Cases)
+        self.assertFalse(summary.successful)
+        self.assertEqual(summary.tests_run, 1)
+        self.assertEqual([record.status for record in summary.records], ["contract_violation"])
+        self.assertEqual(calls, [])
+        self.assertIn("nested value must be positive", summary.records[0].message)
+        self.assertIn("value was -7", summary.records[0].message)
+        self.assertIn("Traceback", summary.records[0].traceback)
 
 
 if __name__ == "__main__":

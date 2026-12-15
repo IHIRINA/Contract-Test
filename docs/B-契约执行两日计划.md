@@ -1,29 +1,36 @@
-# B：契约执行核心，两日交付
+# B：契约执行核心交付记录
 
-## 第一天：基础行为与独立回归
+本说明只覆盖 B 负责的执行引擎、契约元数据适配、独立回归和技术说明；`models.py`、报告、CLI、加载器及示例保持各自负责人的边界。
 
-负责文件：`contract_test/engine.py`、`contract_test/contract_runner.py`、`tests/test_engine.py`、`tests/test_runner.py`。
+## 第一天：基础契约行为与回归（已完成）
 
-- 分类顺序为 `ViolationError` → `AssertionError` → 其他异常。自定义契约异常仍按实际 Python 类型分类，不从消息文本推测违约。
-- 验证 `require` 失败时不执行函数体与后置条件，`ensure` 失败时函数体只执行一次。框架不为补充错误详情重新调用函数或条件。
-- 契约元数据读取沿 `__wrapped__` 查找，兼容未复制 `__dict__` 的透明装饰器；同一契约对象去重，保留前置条件组内部和后置条件的原有顺序。无源码时返回 `<source unavailable>`，循环包装链抛出明确的 `ValueError`。
-- runner 的异常记录统一进入 `_record_exception()`，原始消息和 traceback 完整保留，后续结构化适配可集中接入。
-- 独立回归覆盖四类基础结果、预期捕获违约、失败后继续执行、`setUp` / `tearDown` / `addCleanup`、清理逆序、预期失败、意外成功和跳过。
+交付文件：`contract_test/engine.py`、`contract_test/contract_runner.py`、`tests/test_engine.py`、`tests/test_runner.py`。
 
-契约实际由 `icontract` 装饰器执行，runner 仅接收 `unittest.TestResult` 回调。所有回调先调用父类，以保留标准成功判定、预期失败与清理语义。`describe_contracts()` 仅用于展示，不执行谓词；前置条件分组只为展示而展开，不改变继承时的契约执行规则。
+- 异常分类优先识别 `ViolationError`，再识别 `AssertionError`，其余为普通错误。自定义异常按实际 Python 类型分类，不根据异常文本猜测契约违约。
+- 验证 `require` 失败不会执行函数体和 `ensure`；`ensure` 失败时函数体只执行一次。框架不会为重建错误信息再次运行目标函数或条件。
+- 契约元数据适配沿 `__wrapped__` 查找，支持未复制 `__dict__` 的透明包装器，并对重复契约对象去重。无法读取条件源码时保留 `<source unavailable>`。
+- runner 将异常记录集中到 `_record_exception()`；原始异常消息及 traceback 原样保存，测试失败后仍交由 `unittest` 继续清理和运行后续用例。
+- 第一日独立回归覆盖四种基本结果、捕获违约、契约异常优先级、源码不可用、包装器、清理顺序、预期失败、意外成功和跳过。
 
-公共 `ContractInfo`、`TestRecord`、状态值及 JSON 字段保持当前协议，便于 A、C、D 继续集成。源码文本用于说明；参数值等诊断以原始异常消息为准。
+## 第二天：生命周期、继承与元数据适配（已完成）
 
-## 第二天：复杂生命周期与契约详情
+- 通过原生 `TestSuite.run()` 保留模块/类级 `setUp`、`tearDown`、`addModuleCleanup`、`addClassCleanup` 及其调用顺序；不在 runner 中另行实现夹具调度。
+- 覆盖嵌套 `TestSuite`、类/模块夹具异常、失败的 teardown、清理继续执行、子测试事件与 `tests_run` 的区别，以及子测试失败后后续用例继续运行。
+- 使用 `icontract.DBC` 验证继承前置条件按“或”组合、后置条件按“且”组合；覆盖绑定方法、嵌套调用、多个装饰器和原始违约消息。
+- 新增 B 内部的 `ContractDetail` 与 `describe_contract_details()`，可读出函数名、函数参数名、条件类型/源码/参数名和装饰器位置。`describe_contracts()` 仍适配现有 `ContractInfo` 三字段接口，公共模型及 JSON 格式没有改变，C 可在后续协商后选择接入扩展字段。
+- `icontract` 抛出的 `ViolationError` 仅携带格式化消息，当前 runner 不会从消息猜测结构化参数；报告继续使用原文，其中包含的条件和实参值不会丢失。源码不可用时元数据降级为占位文本，运行时异常仍保留原始文本和 traceback。
 
-1. 补齐类级和模块级夹具、失败子测试、跳过子测试、嵌套 suite 的独立回归，验证事件数与 `tests_run` 的区别。
-2. 验证继承契约、绑定方法、嵌套调用、多重装饰器等边界。
-3. 与 C 确定函数名、条件、参数、契约类型等可选字段；仅在可靠识别时填充，保留原文作为兜底，不依据错误字符串猜测。
-4. 完成技术说明和最终集成验证。CrossHair 为可选研究，不阻塞必选功能。
+## 执行原理与扩展点
 
-## 第一天验收命令
+`icontract.require` / `ensure` 装饰器负责运行前后检查；`engine.py` 隔离 icontract 元数据读取和异常分类。`ContractTestResult` 继承 `unittest.TestResult`，每个回调先调用父类，再写入公共 `TestRecord`。`run_suite()` 只调用标准 suite 并组装 `RunSummary`，因此预期失败、子测试和夹具仍遵循 `unittest` 语义。
 
-在仓库根目录执行：
+扩展点是 `describe_contract_details()`（只读契约信息）、`classify_exception()`（异常状态适配）和 `_record_exception()`（runner 异常记录适配）。新增报告字段前应先与 C 确认公共模型和 JSON 协议；B 的内部详情类型不会自动进入 JSON。条件源码只是展示信息，不代表实际判定结果；实际结果以装饰器抛出的异常为准。
+
+CrossHair 属于可选工作。本仓库环境未安装 CrossHair 或 `icontract-hypothesis`，本次未增加依赖或 CLI 参数；`examples.math_ops.buggy_multiply_by_two` 可作为后续候选。若要接入命令行，由 D 维护入口，避免 B 修改 D 的文件。
+
+## 验收命令
+
+从仓库根目录执行：
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest tests.test_engine tests.test_runner -v
@@ -32,4 +39,4 @@
 .\.venv\Scripts\python.exe main.py examples.demo_failures --coverage-source examples --json artifacts/b-day1-demo.json
 ```
 
-前两条应全部通过，正常示例退出码为 `0`；故意失败示例退出码为 `1`，包含一次断言失败、两次契约违约和一次普通异常。
+正常示例退出码为 `0`；故意失败示例退出码为 `1`，结果包含一次断言失败、两次契约违约和一次普通异常。
