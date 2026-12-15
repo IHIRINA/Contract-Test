@@ -4,7 +4,7 @@ import time
 import traceback
 import unittest
 
-from .engine import classify_exception
+from .engine import classify_exception, describe_violation
 from .models import RunSummary, Status, TestRecord
 
 
@@ -34,10 +34,12 @@ class ContractTestResult(unittest.TestResult):
         started = self._started.get((parent if parent is not None else test).id())
         duration = time.perf_counter() - started if started is not None else 0.0
         detail = "".join(traceback.format_exception(*err)) if err else ""
-        self.records.append(TestRecord(test.id(), status, duration, message, detail))
+        contract = None
+        if status == "contract_violation" and err:
+            contract = describe_violation(err[1], err[2], message)
+        self.records.append(TestRecord(test.id(), status, duration, message, detail, contract=contract))
 
     def _record_exception(self, test, err, *, status: Status | None = None, parent=None):
-        # Keep one adaptation point for future structured contract details.
         # Preserve the original exception text and traceback without rerunning
         # the condition or the target function to reconstruct argument values.
         self._record(
