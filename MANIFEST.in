@@ -1,0 +1,6 @@
+# Ship the course deliverables in the sdist: examples, docs, the demo notebook
+# and the requirements file. The wheel stays framework-only on purpose.
+include *.md requirements.txt
+recursive-include docs *.md *.png
+recursive-include examples *.py
+include demo.ipynb
