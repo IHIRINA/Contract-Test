@@ -68,11 +68,11 @@ sdist 元数据生成要求 `setuptools>=68`；本机干净 venv 自带的 65.5.
 | 文件 | 覆盖 | 用例数 |
 | --- | --- | --- |
 | `tests/test_e2e.py` | README 里的命令、A 的新示例、JSON 中契约详情与 B/C 的联动、Notebook 目标模块存在性、报告产物齐全 | 10 |
-| `tests/test_cli.py` | argparse 错误、告警、深路径 JSON、不可写报告、空模块、import 期 sys.exit、`-m contract_test`、同级模块导入 | 14 |
-| `tests/test_coverage.py` | 数据落盘、未知 source 退化、HTML（成功/失败）、框架覆盖开关、`--no-coverage` 无产物 | 12 |
-| 其他（A/B/C 与基线） | `test_framework.py`、`test_loader.py`、`test_engine.py`、`test_runner.py`、`test_reporter.py` | 41 |
+| `tests/test_cli.py` | argparse 错误、告警、深路径 JSON、不可写报告、空模块、import 期 sys.exit、`-m contract_test`、同级模块导入 | 13 |
+| `tests/test_coverage.py` | 数据落盘、未知 source 退化、HTML（成功/失败）、框架覆盖开关、`--no-coverage` 无产物、加载失败仍保存数据 | 10 |
+| 其他（A/B/C 与基线） | `test_framework.py`（8）、`test_loader.py`（9）、`test_engine.py`（12）、`test_runner.py`（12）、`test_reporter.py`（4） | 45 |
 
-合计 **77 个用例**，在 Python 3.10.22 / 3.11.5 / 3.12.16 / 3.13.18 上全部通过（icontract 2.7.3；coverage 7.16.0 与 7.18.0），耗时约 11–13 秒。
+合计 **78 个用例**，在 Python 3.10.22 / 3.11.5 / 3.12.16 / 3.13.18 上全部通过（icontract 2.7.3；coverage 7.16.0 与 7.18.0），耗时约 10–11 秒。
 
 ## 6. 合并前的集成检查单
 

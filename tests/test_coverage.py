@@ -96,6 +96,15 @@ class CoverageSourceTest(unittest.TestCase):
             self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_load_failure_still_stops_and_saves_coverage_data(self):
+        # The run never reaches the tests, but the meter was started before
+        # loading; the finally block must still stop and save it.
+        with tempfile.TemporaryDirectory() as directory:
+            process = run_cli("examples.not_found", "--coverage-source", "examples",
+                              "--output-dir", directory)
+            self.assertEqual(process.returncode, 2)
+            self.assertTrue((Path(directory) / ".coverage").exists(), process.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
