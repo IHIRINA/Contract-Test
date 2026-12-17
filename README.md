@@ -41,7 +41,7 @@ python -m venv .venv
 
 也可以使用 `python -m contract_test ...`；执行 `python -m pip install -e .` 后，可以使用 `contract-test ...`。安装的包只包含框架，`examples/` 是仓库内的演示代码。
 
-不打 PyPI 也能验证发行包：`python -m pip wheel . -w dist --no-build-isolation --no-deps` 生成 wheel，装进干净环境后 `contract-test 模块名` 即可运行（会自动把当前目录加入导入路径）。详见 [环境搭建](docs/环境搭建.md) 第 8 节。
+不打 PyPI 也能验证发行包：`python -m build --sdist --wheel --no-isolation` 生成 wheel 与 sdist（sdist 由 `MANIFEST.in` 收录 `examples/`、`docs/`、`demo.ipynb`），装进干净环境后 `contract-test 模块名` 即可运行（会自动把当前目录加入导入路径）。详见 [环境搭建](docs/环境搭建.md) 第 8 节。
 
 命令接收**可导入的模块名**，例如 `examples.math_ops_test`，暂不接收 `.py` 文件路径或文件夹。请从仓库根目录运行示例。
 
@@ -68,11 +68,11 @@ python -m venv .venv
 - 保留契约异常原文中的条件、参数值和源码位置。可以可靠识别的违约会在控制台标明前置或后置条件及函数名，并在 JSON 中附带结构化详情。
 - 在导入目标模块前启动覆盖率，测试结束后停止并输出行覆盖率；可选用 `--html-dir` 生成 HTML 报告（本轮结束即落盘，失败运行同样出报告）。
 - 覆盖率默认排除框架自身、`tests/` 与 `main.py`；需要自测框架时用 `--include-framework`。
-- 提供通过和故意失败的示例（含嵌套契约、类方法、边界输入），以及框架回归测试（`tests/` 下八个文件，共 75 个用例）。
+- 提供通过和故意失败的示例（含嵌套契约、类方法、边界输入），以及框架回归测试（`tests/` 下八个文件，共 78 个用例）。
 
 ## 报告与 Notebook 演示
 
-课程报告与答辩可从[项目交付汇总](docs/项目交付汇总.md)查看各分工文档、运行证据及 C 的验收记录。
+课程报告与答辩可从[项目交付汇总](docs/项目交付汇总.md)查看各分工文档、运行证据及 C 的验收记录；D 的覆盖率与集成细节见[D 说明](docs/D-覆盖率与集成说明.md)。
 
 在仓库根目录打开 [demo.ipynb](demo.ipynb)，选用已安装项目运行依赖的 Python 内核，依次运行全部单元。演示包含正常运行、断言失败、前置和后置条件违约、普通异常、行覆盖率及 HTML 报告。故意失败的示例预期返回 `1`，生成的报告位于 `artifacts/notebook-demo/`。
 

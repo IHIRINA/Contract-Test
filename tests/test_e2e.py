@@ -76,6 +76,64 @@ class DocumentedCommandTest(unittest.TestCase):
         self.assertNotIn("Traceback", quiet.stdout)
         self.assertIn("Traceback", loud.stdout)
 
+class ContractReportIntegrationTest(unittest.TestCase):
+    """D's integration checks across B's structured details, C's report and the CLI."""
+
+    def test_json_contract_details_match_console_and_html_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "demo.json"
+            html = root / "htmlcov"
+            process = run_main(
+                "examples.demo_failures", "--coverage-source", "examples",
+                "--output-dir", directory, "--json", str(report), "--html-dir", str(html),
+            )
+            self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
+            data = json.loads(report.read_text(encoding="utf-8"))
+            details = [record["contract"] for record in data["records"] if "contract" in record]
+            self.assertEqual(len(details), 2)
+            by_kind = {detail["kind"]: detail for detail in details}
+            self.assertEqual(set(by_kind), {"require", "ensure"})
+
+            require = by_kind["require"]
+            self.assertEqual(require["function"], "examples.math_ops.multiply_by_two")
+            self.assertEqual(require["condition"], "x > 0")
+            self.assertEqual(require["values"], {"x": "-5"})
+            self.assertIn("math_ops.py", require["location"])
+            self.assertIn("line 4", require["location"])
+
+            ensure = by_kind["ensure"]
+            self.assertEqual(ensure["function"], "examples.math_ops.buggy_multiply_by_two")
+            self.assertEqual(ensure["condition"], "result % 2 == 0")
+            self.assertEqual(ensure["values"], {"result": "5", "x": "2"})
+            self.assertIn("line 11", ensure["location"])
+
+            # Non-contract events never grow a contract key, even if empty.
+            for record in data["records"]:
+                if record["status"] != "contract_violation":
+                    self.assertNotIn("contract", record)
+
+            # The console renderer is fed from the same records.
+            self.assertIn("Precondition in examples.math_ops.multiply_by_two", process.stdout)
+            self.assertIn("Postcondition in examples.math_ops.buggy_multiply_by_two", process.stdout)
+            self.assertIn("Original message:", process.stdout)
+            # Failing runs still deliver both artifacts.
+            self.assertTrue((root / ".coverage").exists())
+            self.assertTrue((html / "index.html").exists())
+
+    def test_notebook_demo_targets_existing_modules(self):
+        notebook = PROJECT_ROOT / "demo.ipynb"
+        self.assertTrue(notebook.exists(), "delivery requires demo.ipynb")
+        data = json.loads(notebook.read_text(encoding="utf-8"))
+        code = [cell for cell in data["cells"] if cell["cell_type"] == "code"]
+        self.assertGreaterEqual(len(code), 5)
+        source = "\n".join("".join(cell["source"]) for cell in code)
+        for module in ("examples.math_ops_test", "examples.demo_failures",
+                       "examples.complex_contracts_test"):
+            self.assertIn(module, source)
+            self.assertTrue((PROJECT_ROOT / "examples" / f"{module.split('.')[-1]}.py").exists())
+
 
 if __name__ == "__main__":
+    unittest.main()
     unittest.main()
