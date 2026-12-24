@@ -1,4 +1,4 @@
-"""Owner D: record target lines, including module import-time execution."""
+"""Owner 王毅达: record target lines, including module import-time execution."""
 
 from pathlib import Path
 from typing import TextIO

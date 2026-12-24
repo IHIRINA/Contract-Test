@@ -1,4 +1,4 @@
-"""Owner B, day 1: contract behavior, classification and read-only metadata."""
+"""Owner 马鑫蕊, day 1: contract behavior, classification and read-only metadata."""
 
 import functools
 import unittest

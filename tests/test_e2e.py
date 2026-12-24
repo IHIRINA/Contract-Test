@@ -1,4 +1,4 @@
-"""Owner D: end-to-end runs through the real entry point (subprocess).
+"""Owner 王毅达: end-to-end runs through the real entry point (subprocess).
 
 These tests exercise exactly the commands printed in README, so a broken
 documented command fails CI instead of failing the reader.
@@ -77,7 +77,7 @@ class DocumentedCommandTest(unittest.TestCase):
         self.assertIn("Traceback", loud.stdout)
 
 class ContractReportIntegrationTest(unittest.TestCase):
-    """D's integration checks across B's structured details, C's report and the CLI."""
+    """王毅达's integration checks across 马鑫蕊's structured details, 刘思泽's report and the CLI."""
 
     def test_json_contract_details_match_console_and_html_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:

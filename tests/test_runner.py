@@ -1,4 +1,4 @@
-"""Owner B: result callbacks and unittest lifecycle compatibility."""
+"""Owner 马鑫蕊: result callbacks and unittest lifecycle compatibility."""
 
 import sys
 import types

@@ -1,4 +1,4 @@
-"""Owner B: inspect icontract metadata; icontract itself executes the checks."""
+"""Owner 马鑫蕊: inspect icontract metadata; icontract itself executes the checks."""
 
 import inspect
 from collections.abc import Callable, Iterator
@@ -13,7 +13,7 @@ from .models import ContractInfo, ContractViolationDetail, Status
 
 @dataclass(frozen=True)
 class ContractDetail:
-    """Rich, read-only metadata kept inside B's adapter boundary.
+    """Rich, read-only metadata kept inside 马鑫蕊's adapter boundary.
 
     Argument names describe the callable and condition signatures. Runtime
     violation details, when available, are collected by describe_violation().
